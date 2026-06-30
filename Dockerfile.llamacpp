@@ -1,0 +1,25 @@
+FROM nvidia/cuda:12.4.1-devel-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    cmake \
+    git \
+    ninja-build \
+    curl \
+    ca-certificates \
+    python3 \
+    python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+# Clone mainline llama.cpp. Build step is intentionally not run here.
+RUN git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /workspace/llama.cpp
+
+WORKDIR /workspace/llama.cpp
+
+# Default command only keeps the container interactive and ready.
+CMD ["/bin/bash"]
+

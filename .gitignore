@@ -1,0 +1,68 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+!.env.ocr.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Django/runtime state
+*.sqlite3
+db.sqlite3
+media/
+storage/
+logs/
+*.log
+
+# Local models and generated indexes
+models/
+docker_data/
+knowledge/index/
+*.gguf
+*.bin
+*.onnx
+*.faiss
+
+# Downloaded third-party datasets and Hugging Face caches
+benchmark/_raw/
+benchmark/_indexes/
+benchmark/advanced/chartqa/
+benchmark/advanced/parsebench/
+benchmark/optional/docvqa_raw/
+benchmark/optional/docvqa_ready/
+benchmark/baseline/beir/
+benchmark/baseline/vectara_open_ragbench/
+
+# Generated benchmark corpora, reports, snapshots, and OCR variants
+benchmark/_tier_eval/
+benchmark/ocr_sampled/
+
+# Dataset payloads copied from upstream projects
+benchmark/advanced/parsebench/*.jsonl
+
+# Local/debug outputs
+embed_test.json
+search_test.json
+encoding_candidates/
+tools/DB_Browser_for_SQLite/
+knowledge/
+CURRENT_PROGRESS.md
+implementation_todo.md
+guidance.md
+guidance_utf8_clean.md
+*.tmp
+*.bak
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.codegraph/

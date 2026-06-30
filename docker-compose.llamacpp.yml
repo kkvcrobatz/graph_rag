@@ -1,0 +1,22 @@
+services:
+  llamacpp-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.llamacpp
+    container_name: llamacpp-dev
+    tty: true
+    stdin_open: true
+    working_dir: /workspace/llama.cpp
+    volumes:
+      - ./models:/models
+      - ./docker_data/build:/workspace/build-out
+      - ./docker_data/scripts:/workspace/scripts
+    ports:
+      - "18080:8080"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

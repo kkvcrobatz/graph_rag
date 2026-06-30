@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>graph_rag Dashboard</title>
+  <style>
+    body { font-family: "Segoe UI", sans-serif; margin: 24px; color: #111827; }
+    h1 { margin-bottom: 8px; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+    .card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; }
+    label { display: block; margin: 8px 0 4px; font-size: 14px; }
+    input, textarea, button { width: 100%; box-sizing: border-box; padding: 8px; }
+    textarea { min-height: 90px; }
+    button { margin-top: 10px; cursor: pointer; }
+    pre { background: #f9fafb; padding: 10px; border-radius: 8px; overflow: auto; font-size: 12px; }
+    .row { display: flex; gap: 8px; }
+    .row button { width: auto; flex: 1; }
+    .upload-item { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; margin-bottom: 8px; font-size: 12px; }
+    .upload-item button { width: auto; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>graph_rag Dashboard</h1>
+  <p>Upload document, run ingestion, inspect chunks, and test search.</p>
+  <div class="grid">
+    <section class="card">
+      <h3>1) Upload Documents (Batch)</h3>
+      <label>Files</label>
+      <input id="file" type="file" multiple />
+      <div class="row">
+        <button onclick="uploadBatch()">Upload Selected</button>
+        <button onclick="resetTestData()">Reset Test Data</button>
+        <button onclick="hardResetTestData()">Hard Reset IDs (TEST ONLY)</button>
+      </div>
+      <div id="uploadList"></div>
+      <pre id="uploadOut"></pre>
+    </section>
+
+    <section class="card">
+      <h3>2) Run Ingestion Job</h3>
+      <label>Job ID</label>
+      <input id="jobId" type="number" />
+      <button onclick="runJob()">Run Job</button>
+      <button onclick="runAndRefresh()">Run + Refresh Chunks</button>
+      <pre id="jobOut"></pre>
+    </section>
+
+    <section class="card">
+      <h3>3) View Chunks</h3>
+      <label>Document ID</label>
+      <input id="docId" type="number" />
+      <button onclick="viewChunks()">Get Chunks</button>
+      <pre id="chunkOut"></pre>
+    </section>
+
+    <section class="card">
+      <h3>4) Search Query</h3>
+      <label>Query</label>
+      <textarea id="queryText">CUDA optimization basics</textarea>
+      <button onclick="search()">Search</button>
+      <pre id="searchOut"></pre>
+    </section>
+  </div>
+
+  <script>
+    function pretty(obj) { return JSON.stringify(obj, null, 2); }
+    function setValue(id, value) {
+      const el = document.getElementById(id);
+      if (el) el.value = value;
+    }
+
+    function useIds(documentId, jobId) {
+      setValue("docId", documentId);
+      setValue("jobId", jobId);
+    }
+
+    function renderUploadList(items) {
+      const list = document.getElementById("uploadList");
+      list.innerHTML = "";
+      for (const item of items) {
+        const div = document.createElement("div");
+        div.className = "upload-item";
+        if (item.error) {
+          div.innerHTML = `<strong>${item.file}</strong><br/>Error: ${item.error}`;
+        } else {
+          const docId = item.document.id;
+          const jobId = item.ingestion_job.id;
+          div.innerHTML =
+            `<strong>${item.file}</strong><br/>document_id=${docId}, job_id=${jobId}<br/>` +
+            `<button onclick="useIds(${docId}, ${jobId})">Use IDs</button>`;
+        }
+        list.appendChild(div);
+      }
+    }
+
+    async function uploadBatch() {
+      const out = document.getElementById("uploadOut");
+      const files = document.getElementById("file").files;
+      if (!files || files.length === 0) { out.textContent = "Please select files."; return; }
+
+      const results = [];
+      for (const file of files) {
+        const form = new FormData();
+        form.append("file", file);
+        try {
+          const r = await fetch("/api/documents/upload", { method: "POST", body: form });
+          const data = await r.json();
+          if (!r.ok) {
+            results.push({ file: file.name, error: data.error || `HTTP ${r.status}` });
+          } else {
+            results.push({ file: file.name, ...data });
+          }
+        } catch (err) {
+          results.push({ file: file.name, error: String(err) });
+        }
+      }
+      // Auto-focus latest uploaded item for convenience.
+      const lastOk = [...results].reverse().find(x => x.document && x.ingestion_job);
+      if (lastOk) {
+        useIds(lastOk.document.id, lastOk.ingestion_job.id);
+      }
+      renderUploadList(results);
+      out.textContent = pretty(results);
+    }
+
+    async function resetTestData() {
+      const out = document.getElementById("uploadOut");
+      const list = document.getElementById("uploadList");
+      const r = await fetch("/api/jobs/test/reset", { method: "POST" });
+      const data = await r.json();
+      out.textContent = pretty(data);
+      list.innerHTML = "";
+      setValue("docId", "");
+      setValue("jobId", "");
+      document.getElementById("chunkOut").textContent = "";
+      document.getElementById("jobOut").textContent = "";
+    }
+    async function hardResetTestData() {
+      const out = document.getElementById("uploadOut");
+      const list = document.getElementById("uploadList");
+      const ok = confirm("Hard reset will clear data and reset IDs. TEST ONLY. Continue?");
+      if (!ok) return;
+      const r = await fetch("/api/jobs/test/hard-reset", { method: "POST" });
+      const data = await r.json();
+      out.textContent = pretty(data);
+      list.innerHTML = "";
+      setValue("docId", "");
+      setValue("jobId", "");
+      document.getElementById("chunkOut").textContent = "";
+      document.getElementById("jobOut").textContent = "";
+    }
+    async function runJob() {
+      const out = document.getElementById("jobOut");
+      const id = document.getElementById("jobId").value;
+      if (!id) { out.textContent = "Please enter job id."; return; }
+      const r = await fetch(`/api/jobs/ingestion/${id}/run`, { method: "POST" });
+      out.textContent = pretty(await r.json());
+    }
+
+    async function runAndRefresh() {
+      await runJob();
+      await viewChunks();
+    }
+    async function viewChunks() {
+      const out = document.getElementById("chunkOut");
+      const id = document.getElementById("docId").value;
+      if (!id) { out.textContent = "Please enter document id."; return; }
+      const r = await fetch(`/api/documents/${id}/chunks`);
+      out.textContent = pretty(await r.json());
+    }
+    async function search() {
+      const out = document.getElementById("searchOut");
+      const query = document.getElementById("queryText").value.trim();
+      if (!query) { out.textContent = "Please enter query."; return; }
+      const r = await fetch("/api/search/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, top_k: 5 })
+      });
+      out.textContent = pretty(await r.json());
+    }
+  </script>
+</body>
+</html>
